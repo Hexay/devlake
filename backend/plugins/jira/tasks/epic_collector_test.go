@@ -18,11 +18,41 @@ limitations under the License.
 package tasks
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/apache/devlake/core/errors"
+	"github.com/apache/devlake/helpers/pluginhelper/api"
 	"github.com/apache/devlake/plugins/jira/models"
+	"github.com/stretchr/testify/assert"
 )
+
+func TestGetNextPageCustomDataForV3(t *testing.T) {
+	tests := []struct {
+		name          string
+		previousToken interface{}
+		body          string
+		expectedToken interface{}
+		finished      bool
+		failed        bool
+	}{
+		{name: "first page", body: `{"nextPageToken":"a"}`, expectedToken: "a"},
+		{name: "later page", previousToken: "a", body: `{"nextPageToken":"b"}`, expectedToken: "b"},
+		{name: "last page", previousToken: "a", body: `{"isLast":true}`, finished: true},
+		{name: "repeated token", previousToken: "a", body: `{"nextPageToken":"a"}`, failed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := &http.Response{Body: io.NopCloser(strings.NewReader(tt.body))}
+			token, err := getNextPageCustomDataForV3(&api.RequestData{CustomData: tt.previousToken}, res)
+			assert.Equal(t, tt.expectedToken, token)
+			assert.Equal(t, tt.finished, errors.Is(err, api.ErrFinishCollect))
+			assert.Equal(t, tt.finished || tt.failed, err != nil)
+		})
+	}
+}
 
 func TestEpicCollectorBatchSizeLogic(t *testing.T) {
 	tests := []struct {

@@ -150,7 +150,7 @@ func setupApiV2Collector(apiCollector *api.StatefulApiCollector, data *JiraTaskD
 func setupApiV3Collector(apiCollector *api.StatefulApiCollector, data *JiraTaskData, epicIterator api.Iterator, jql string) errors.Error {
 	return apiCollector.InitCollector(api.ApiCollectorArgs{
 		ApiClient:             data.ApiClient,
-		PageSize:              100,
+		PageSize:              searchJqlPageSize,
 		Incremental:           false,
 		UrlTemplate:           "api/3/search/jql",
 		GetNextPageCustomData: getNextPageCustomDataForV3,
@@ -162,7 +162,7 @@ func setupApiV3Collector(apiCollector *api.StatefulApiCollector, data *JiraTaskD
 			}
 			localJQL := fmt.Sprintf("issue in (%s) and %s", strings.Join(epicKeys, ","), jql)
 			query.Set("jql", localJQL)
-			query.Set("maxResults", fmt.Sprintf("%v", reqData.Pager.Size))
+			query.Set("maxResults", "100")
 			query.Set("expand", "changelog")
 			query.Set("fields", "*all")
 
@@ -191,8 +191,13 @@ func setupApiV3Collector(apiCollector *api.StatefulApiCollector, data *JiraTaskD
 	})
 }
 
+// searchJqlPageSize is the PageSize given to the ApiCollector for api/3/search/jql, not the number of issues
+// requested (maxResults). ApiCollector stops at a page with fewer items than PageSize, but Jira may return
+// fewer issues than maxResults while more remain. Only a missing nextPageToken marks the last page.
+const searchJqlPageSize = 1
+
 // Get next page token for API v3
-func getNextPageCustomDataForV3(_ *api.RequestData, prevPageResponse *http.Response) (interface{}, errors.Error) {
+func getNextPageCustomDataForV3(prevReqData *api.RequestData, prevPageResponse *http.Response) (interface{}, errors.Error) {
 	var response struct {
 		NextPageToken string `json:"nextPageToken"`
 	}
@@ -211,6 +216,10 @@ func getNextPageCustomDataForV3(_ *api.RequestData, prevPageResponse *http.Respo
 
 	if response.NextPageToken == "" {
 		return nil, api.ErrFinishCollect
+	}
+	// the same token again would request the same page forever
+	if prevReqData.CustomData == response.NextPageToken {
+		return nil, errors.Default.New("jira returned the same nextPageToken twice")
 	}
 
 	return response.NextPageToken, nil

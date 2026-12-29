@@ -247,13 +247,13 @@ func setupIssueV2Collector(apiCollector *api.StatefulApiCollector, data *JiraTas
 func setupIssueV3Collector(apiCollector *api.StatefulApiCollector, data *JiraTaskData, filterJql string, pageSize int, skipUnparseable bool, logger log.Logger) errors.Error {
 	return apiCollector.InitCollector(api.ApiCollectorArgs{
 		ApiClient:             data.ApiClient,
-		PageSize:              pageSize,
+		PageSize:              searchJqlPageSize,
 		UrlTemplate:           "api/3/search/jql",
 		GetNextPageCustomData: getNextPageCustomDataForV3,
 		Query: func(reqData *api.RequestData) (url.Values, errors.Error) {
 			query := url.Values{}
 			query.Set("jql", filterJql)
-			query.Set("maxResults", fmt.Sprintf("%v", reqData.Pager.Size))
+			query.Set("maxResults", fmt.Sprintf("%v", pageSize))
 			query.Set("expand", "changelog")
 			query.Set("fields", "*all")
 			if reqData.CustomData != nil {
